@@ -12,8 +12,12 @@ The algo:
 """
 
 # Kernel Function (for multiple features)
+# x1: (n, d) or (d,), x2: (m, d) or (d,) → returns (n, m) matrix of similarities
 def rbf_kernel(x1, x2, lengthScale=1.0, signalVariance=1.0):
-    squaredDistance = np.sum((x1-x2)**2)
+    x1 = np.atleast_2d(x1)
+    x2 = np.atleast_2d(x2)
+    diff = x1[:, np.newaxis, :] - x2[np.newaxis, :, :]  # (n, m, d)
+    squaredDistance = np.sum(diff**2, axis=-1)            # (n, m)
     return signalVariance * np.exp(-squaredDistance / (2*lengthScale**2))
 
 # Gaussian process Regression
@@ -114,8 +118,8 @@ class GaussianProcessRegression:
         K_star = self.kernel(
             self.X_train,
             X,
-            self.length_scale,
-            self.signal_variance
+            self.lengthScale,
+            self.signalVariance
         )
 
         # Predictive mean
@@ -125,38 +129,41 @@ class GaussianProcessRegression:
         v = solve_triangular(self.L, K_star, lower=True)
 
         variance = np.maximum(
-            self.signal_variance - np.sum(v**2, axis=0),
+            self.signalVariance - np.sum(v**2, axis=0),
             0.0
         )
 
         if include_noise:
-            variance += self.noise_variance
+            variance += self.noiseVariance
 
         return mean, np.sqrt(variance)
 
     # Evaluation Metrics
-    def rmse(y_true, y_pred):
+    @staticmethod
+    def rmse(yTrue, yPred):
         return np.sqrt(
             np.mean(
-                (np.asarray(y_true).ravel() - np.asarray(y_pred).ravel())**2
+                (np.asarray(yTrue).ravel() - np.asarray(yPred).ravel())**2
             )
         )
 
 
-    def mae(y_true, y_pred):
+    @staticmethod
+    def mae(yTrue, yPred):
 
         return np.mean(
             np.abs(
-                np.asarray(y_true).ravel() - np.asarray(y_pred).ravel()
+                np.asarray(yTrue).ravel() - np.asarray(yPred).ravel()
             )
         )
 
 
-    def r2(y_true, y_pred):
+    @staticmethod
+    def r2(yTrue, yPred):
 
-        y = np.asarray(y_true).ravel()
+        y = np.asarray(yTrue).ravel()
 
-        residual = np.sum((y - np.asarray(y_pred).ravel())**2)
+        residual = np.sum((y - np.asarray(yPred).ravel())**2)
 
         total = np.sum((y - y.mean())**2)
 
@@ -165,15 +172,16 @@ class GaussianProcessRegression:
         )
 
 
-    def nlpd(y_true, y_pred, y_std):
+    @staticmethod
+    def nlpd(yTrue, yPred, yStd):
         """Mean negative log predictive density; pass observation std."""
 
         variance = np.maximum(
-            np.asarray(y_std).ravel()**2,
+            np.asarray(yStd).ravel()**2,
             1e-12
         )
 
-        error = np.asarray(y_true).ravel() - np.asarray(y_pred).ravel()
+        error = np.asarray(yTrue).ravel() - np.asarray(yPred).ravel()
 
         return np.mean(
             0.5 * (np.log(2 * np.pi * variance) + error**2 / variance)
